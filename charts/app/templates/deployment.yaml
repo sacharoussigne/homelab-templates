@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {app: {{ include "app.name" . }}}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app: {{ include "app.name" . }}}
+  template:
+    metadata:
+      labels: {app: {{ include "app.name" . }}}
+    spec:
+      {{- include "app.podSecurity" . | nindent 6 }}
+      containers:
+        - name: app
+          image: {{ include "app.image" . }}
+          {{- with .Values.command }}
+          command: {{ toJson . }}
+          {{- end }}
+          ports: [{containerPort: {{ .Values.containerPort }}}]
+          env:
+            {{- include "app.env" . | nindent 12 }}
+          readinessProbe:
+            httpGet: {path: {{ .Values.healthPath }}, port: {{ .Values.containerPort }}}
+          livenessProbe:
+            httpGet: {path: {{ .Values.healthPath }}, port: {{ .Values.containerPort }}}
+            initialDelaySeconds: 10
+          resources: {{ toJson .Values.resources }}
+          {{- include "app.containerSecurity" . | nindent 10 }}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]

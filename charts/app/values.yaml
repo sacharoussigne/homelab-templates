@@ -1,0 +1,27 @@
+# Image : TOUJOURS par digest (immuable). Le tag n'est pas utilisé.
+image:
+  repository: ""          # ex. ghcr.io/sacharoussigne/homelab-pilot
+  digest: ""              # ex. sha256:…
+  pullSecret: ""          # secret de tirage GHCR (dockerconfigjson) dans le namespace
+
+replicas: 1
+containerPort: 3000
+command: []               # vide : CMD de l'image
+env: []                   # variables simples [{name, value}]
+envFromSecrets: []        # [{name: VAR, secret: nom, key: clé}]
+
+healthPath: /api/health
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}
+
+ingress:
+  enabled: true
+  host: ""                # ex. pilot-staging.dev.sroussigne.fr
+  tlsSecret: ""           # vide : HTTP seulement
+
+# Migrations de base : Job lancé avant chaque synchronisation (Argo CD PreSync / Helm pre-upgrade).
+migrations:
+  enabled: false
+  command: []             # ex. ["pnpm", "db:migrate"]
