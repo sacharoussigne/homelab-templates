@@ -1,0 +1,27 @@
+{{- if .Values.migrations.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "app.name" . }}-migrations
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      {{- include "app.podSecurity" . | nindent 6 }}
+      containers:
+        - name: migrations
+          image: {{ include "app.image" . }}
+          command: {{ toJson (required "migrations.command est obligatoire" .Values.migrations.command) }}
+          env:
+            {{- include "app.env" . | nindent 12 }}
+          resources: {{ toJson .Values.resources }}
+          {{- include "app.containerSecurity" . | nindent 10 }}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+{{- end }}

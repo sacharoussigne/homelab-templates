@@ -1,0 +1,114 @@
+# Workflow réutilisable : tests, image finale, analyse Trivy, publication GHCR par digest.
+# Appel : uses: sacharoussigne/homelab-templates/.github/workflows/ci-node.yml@<SHA>
+# Règles (homelab-infrastructure, phase 04) :
+# - actions tierces épinglées par SHA complet ;
+# - pas de trivy-action (compromise en mars 2026) : binaire de version figée, somme vérifiée ici ;
+# - publication sur GHCR seulement depuis la branche par défaut (code relu et fusionné), jamais depuis une PR ;
+# - aucun secret : GITHUB_TOKEN uniquement, permissions minimales.
+name: ci-node
+
+on:
+  workflow_call:
+    inputs:
+      test-target:
+        description: "Étape du Dockerfile qui lance les tests"
+        type: string
+        default: test
+      runtime-target:
+        description: "Étape du Dockerfile de l'image finale"
+        type: string
+        default: runtime
+    outputs:
+      image:
+        description: "Image publiée (ghcr.io/…@sha256:…), vide si non publiée"
+        value: ${{ jobs.build.outputs.image }}
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: "0.77.0"
+  TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.result.outputs.image }}
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Tests (dans l'image)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ inputs.test-target }}
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image finale (chargée localement pour l'analyse)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ inputs.runtime-target }}
+          load: true
+          tags: local/app:scan
+          cache-from: type=gha
+
+      - name: Trivy (binaire vérifié)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum -c -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+          # Échec seulement sur les vulnérabilités CRITIQUES qui ont un correctif.
+          /tmp/trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress local/app:scan
+
+      - name: Connexion à GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Étiquettes
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=sha,format=long
+
+      - name: Publication sur GHCR
+        id: push
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ inputs.runtime-target }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+
+      - name: Résultat
+        id: result
+        run: |
+          if [ "${PUBLISH}" = "true" ]; then
+            IMG="ghcr.io/${GITHUB_REPOSITORY}@${{ steps.push.outputs.digest }}"
+            echo "image=${IMG}" >> "$GITHUB_OUTPUT"
+            echo "Image publiée : \`${IMG}\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "Tests, construction et analyse OK. Pas de publication (pas sur la branche par défaut)." >> "$GITHUB_STEP_SUMMARY"
+          fi
