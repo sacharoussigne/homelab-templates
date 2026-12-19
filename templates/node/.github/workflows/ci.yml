@@ -1,0 +1,16 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      packages: write
+    uses: sacharoussigne/homelab-templates/.github/workflows/ci-node.yml@__TEMPLATES_REF__ # homelab-templates (version utilisée par « homelab app create »)
