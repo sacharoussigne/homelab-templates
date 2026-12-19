@@ -1,0 +1,38 @@
+# Développement dans le cluster K3s DEV depuis workspace-dev-01.
+allow_k8s_contexts('k3s-dev')
+# Registre DEV (ADR 0006), aussi publié dans le ConfigMap local-registry-hosting.
+default_registry('10.10.20.10:5000')
+
+# Environnement fourni par « homelab dev start » (convention : homelab-templates/docs/convention-environnements-dev.md).
+NS = os.getenv('HOMELAB_NAMESPACE', '')
+HOST = os.getenv('HOMELAB_HOST', '')
+DB_SECRET = os.getenv('HOMELAB_DB_SECRET', '')
+if not NS or not HOST or not DB_SECRET:
+    fail('Lance plutôt : homelab dev start __APP__ --ticket <n> (variables HOMELAB_* absentes)')
+
+docker_build(
+    '__APP__',
+    '.',
+    dockerfile='Dockerfile.dev',
+    live_update=[
+        fall_back_on(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'Dockerfile.dev']),
+        sync('src', '/app/src'),
+        sync('web', '/app/web'),
+        sync('prisma', '/app/prisma'),
+        run('pnpm db:generate', trigger=['prisma/schema.prisma']),
+    ],
+)
+
+k8s_yaml(blob(str(read_file('k8s/dev.yaml')).replace('__NAMESPACE__', NS).replace('__HOST__', HOST).replace('__DB_SECRET__', DB_SECRET)))
+k8s_resource('__APP__', links=['https://' + HOST])
+
+# Migrations : explicites (pas de rechargement à chaud pour la base). Lancées une fois au démarrage,
+# puis à la demande depuis l'interface Tilt.
+local_resource(
+    'db-migrate',
+    cmd='kubectl -n ' + NS + ' exec deploy/__APP__ -c api -- pnpm db:migrate',
+    resource_deps=['__APP__'],
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=True,
+)
+local_resource('tests', cmd='kubectl -n ' + NS + ' exec deploy/__APP__ -c api -- pnpm test', resource_deps=['__APP__'], trigger_mode=TRIGGER_MODE_MANUAL, auto_init=False)

@@ -3,7 +3,9 @@
 # Règles (homelab-infrastructure, phase 04) :
 # - actions tierces épinglées par SHA complet ;
 # - pas de trivy-action (compromise en mars 2026) : binaire de version figée, somme vérifiée ici ;
-# - publication sur GHCR seulement depuis la branche par défaut (code relu et fusionné), jamais depuis une PR ;
+# - images de production : publiées seulement depuis la branche par défaut (code relu et fusionné), tag sha-<commit> ;
+# - images de preview (05c) : publiées pour les PR du dépôt lui-même (jamais d'un fork), tag pr-<N>-<sha court> ;
+#   elles ne servent qu'aux previews DEV ; la production n'accepte que les digests venant de main (phase 06) ;
 # - aucun secret : GITHUB_TOKEN uniquement, permissions minimales.
 name: ci-node
 
@@ -40,6 +42,7 @@ jobs:
       image: ${{ steps.result.outputs.image }}
     env:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      PREVIEW: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +78,7 @@ jobs:
           /tmp/trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress local/app:scan
 
       - name: Connexion à GHCR
-        if: env.PUBLISH == 'true'
+        if: env.PUBLISH == 'true' || env.PREVIEW == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -101,6 +104,28 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
 
+      - name: Tag de preview
+        id: prtag
+        if: env.PREVIEW == 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # pr-<N>-<7 premiers caractères du commit de tête> : format attendu par l'API Homelab.
+          IMG="ghcr.io/${GITHUB_REPOSITORY,,}:pr-${PR_NUMBER}-${HEAD_SHA:0:7}"
+          echo "image=${IMG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publication de l'image de preview (PR)
+        if: env.PREVIEW == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ${{ inputs.runtime-target }}
+          push: true
+          tags: ${{ steps.prtag.outputs.image }}
+          cache-from: type=gha
+
       - name: Résultat
         id: result
         run: |
@@ -108,6 +133,9 @@ jobs:
             IMG="ghcr.io/${GITHUB_REPOSITORY}@${{ steps.push.outputs.digest }}"
             echo "image=${IMG}" >> "$GITHUB_OUTPUT"
             echo "Image publiée : \`${IMG}\`" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${PREVIEW}" = "true" ]; then
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "Image de preview publiée : \`${{ steps.prtag.outputs.image }}\` (DEV uniquement)." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "image=" >> "$GITHUB_OUTPUT"
             echo "Tests, construction et analyse OK. Pas de publication (pas sur la branche par défaut)." >> "$GITHUB_STEP_SUMMARY"
