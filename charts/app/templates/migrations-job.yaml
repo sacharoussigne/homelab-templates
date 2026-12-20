@@ -22,6 +22,8 @@ spec:
             {{- include "app.env" . | nindent 12 }}
           resources: {{ toJson .Values.resources }}
           {{- include "app.containerSecurity" . | nindent 10 }}
-          volumeMounts: [{name: tmp, mountPath: /tmp}]
-      volumes: [{name: tmp, emptyDir: {}}]
+          volumeMounts:
+            {{- include "app.volumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "app.volumes" . | nindent 8 }}
 {{- end }}
