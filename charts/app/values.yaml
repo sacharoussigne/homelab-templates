@@ -21,6 +21,13 @@ ingress:
   host: ""                # ex. pilot-staging.dev.sroussigne.fr
   tlsSecret: ""           # vide : HTTP seulement
 
+# Certificat de l'autorité de la base PROD (connexion TLS « verify-full ») : nom d'un ConfigMap du namespace,
+# monté en lecture seule dans <mountPath>/ca.crt. Vide : rien n'est monté (DEV, staging).
+databaseCA:
+  configMap: ""
+  key: ca.crt
+  mountPath: /etc/homelab/db-ca
+
 # Migrations de base : Job lancé avant chaque synchronisation (Argo CD PreSync / Helm pre-upgrade).
 migrations:
   enabled: false

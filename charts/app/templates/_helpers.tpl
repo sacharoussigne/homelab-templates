@@ -26,6 +26,21 @@ securityContext:
 imagePullSecrets: [{name: {{ . }}}]
 {{- end }}
 {{- end -}}
+{{- define "app.volumeMounts" -}}
+- {name: tmp, mountPath: /tmp}
+{{- with .Values.databaseCA.configMap }}
+- {name: db-ca, mountPath: {{ $.Values.databaseCA.mountPath }}, readOnly: true}
+{{- end }}
+{{- end -}}
+{{- define "app.volumes" -}}
+- {name: tmp, emptyDir: {}}
+{{- with .Values.databaseCA.configMap }}
+- name: db-ca
+  configMap:
+    name: {{ . }}
+    items: [{key: {{ $.Values.databaseCA.key }}, path: ca.crt}]
+{{- end }}
+{{- end -}}
 {{- define "app.containerSecurity" -}}
 securityContext:
   allowPrivilegeEscalation: false
