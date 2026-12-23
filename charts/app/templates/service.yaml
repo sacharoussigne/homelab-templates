@@ -5,5 +5,9 @@ metadata:
   name: {{ include "app.name" . }}
 spec:
   selector: {app: {{ include "app.name" . }}}
-  ports: [{name: http, port: 80, targetPort: {{ .Values.containerPort }}}]
+  ports:
+    - {name: http, port: 80, targetPort: {{ .Values.containerPort }}}
+    {{- range .Values.service.extraPorts }}
+    - {name: {{ required "service.extraPorts[].name est obligatoire" .name }}, port: {{ required "service.extraPorts[].port est obligatoire" .port }}, targetPort: {{ required "service.extraPorts[].targetPort est obligatoire" .targetPort }}}
+    {{- end }}
 {{- end }}
