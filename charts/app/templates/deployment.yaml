@@ -5,6 +5,10 @@ metadata:
   labels: {app: {{ include "app.name" . }}}
 spec:
   replicas: {{ .Values.replicas }}
+  {{- include "app.checks" . }}
+  {{- if ne .Values.strategy "RollingUpdate" }}
+  strategy: {type: {{ .Values.strategy }}}
+  {{- end }}
   selector:
     matchLabels: {app: {{ include "app.name" . }}}
   template:
@@ -22,14 +26,18 @@ spec:
           {{- with .Values.command }}
           command: {{ toJson . }}
           {{- end }}
+          {{- if or .Values.service.enabled .Values.healthPath }}
           ports: [{containerPort: {{ .Values.containerPort }}}]
+          {{- end }}
           env:
             {{- include "app.env" . | nindent 12 }}
+          {{- with .Values.healthPath }}
           readinessProbe:
-            httpGet: {path: {{ .Values.healthPath }}, port: {{ .Values.containerPort }}}
+            httpGet: {path: {{ . }}, port: {{ $.Values.containerPort }}}
           livenessProbe:
-            httpGet: {path: {{ .Values.healthPath }}, port: {{ .Values.containerPort }}}
+            httpGet: {path: {{ . }}, port: {{ $.Values.containerPort }}}
             initialDelaySeconds: 10
+          {{- end }}
           resources: {{ toJson .Values.resources }}
           {{- include "app.containerSecurity" . | nindent 10 }}
           volumeMounts:
