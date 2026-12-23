@@ -1,3 +1,4 @@
+{{- if .Values.service.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -5,3 +6,4 @@ metadata:
 spec:
   selector: {app: {{ include "app.name" . }}}
   ports: [{name: http, port: 80, targetPort: {{ .Values.containerPort }}}]
+{{- end }}

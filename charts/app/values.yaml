@@ -5,12 +5,19 @@ image:
   pullSecret: ""          # secret de tirage GHCR (dockerconfigjson) dans le namespace
 
 replicas: 1
+# RollingUpdate (défaut) ou Recreate : arrêt de l'ancienne instance avant le démarrage de la nouvelle
+# (obligatoire avec persistence ; ex. bot Discord, qui ne doit jamais tourner en double).
+strategy: RollingUpdate
 containerPort: 3000
 command: []               # vide : CMD de l'image
 env: []                   # variables simples [{name, value}]
 envFromSecrets: []        # [{name: VAR, secret: nom, key: clé}]
 
-healthPath: /api/health
+healthPath: /api/health  # vide : pas de sondes HTTP (application sans page web)
+
+# Service (port 80 → containerPort). false : ni Service ni port déclaré (ex. bot) ; l'Ingress demande le Service.
+service:
+  enabled: true
 
 resources:
   requests: {cpu: 50m, memory: 128Mi}
@@ -42,3 +49,12 @@ writableDirs: []
 # pour une application qui réécrit le fichier (ex. cookies de yt-dlp). Un seul fichier « writable » par dossier.
 # Ex. : [{secret: gramiphy-demo-files, key: youtube-cookies.txt, path: /run/secrets/youtube-cookies.txt, writable: true}]
 secretFiles: []
+
+# Disque persistant (0.4.0), monté à <mountPath>, une seule instance (strategy: Recreate, replicas 0 ou 1).
+# seed : clé d'un ConfigMap copiée dans <mountPath>/<file> au premier démarrage seulement (image avec « sh »).
+persistence:
+  enabled: false
+  mountPath: ""           # ex. /app/data
+  size: 64Mi
+  storageClass: ""        # vide : classe par défaut (local-path)
+  seed: {configMap: "", key: "", file: ""}
