@@ -2,4 +2,4 @@ apiVersion: v2
 name: app
 description: Chart générique des applications standard Homelab (image par digest, non-root, migrations explicites)
 type: application
-version: 0.2.0
+version: 0.3.0

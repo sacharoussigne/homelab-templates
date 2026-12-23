@@ -12,6 +12,10 @@ spec:
       labels: {app: {{ include "app.name" . }}}
     spec:
       {{- include "app.podSecurity" . | nindent 6 }}
+      {{- with (include "app.initContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
         - name: app
           image: {{ include "app.image" . }}
@@ -30,5 +34,7 @@ spec:
           {{- include "app.containerSecurity" . | nindent 10 }}
           volumeMounts:
             {{- include "app.volumeMounts" . | nindent 12 }}
+            {{- include "app.extraVolumeMounts" . | nindent 12 }}
       volumes:
         {{- include "app.volumes" . | nindent 8 }}
+        {{- include "app.extraVolumes" . | nindent 8 }}
