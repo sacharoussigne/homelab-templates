@@ -27,15 +27,19 @@ spec:
           command: {{ toJson . }}
           {{- end }}
           {{- if or .Values.service.enabled .Values.healthPath }}
-          ports: [{containerPort: {{ .Values.containerPort }}}]
+          ports:
+            - {containerPort: {{ .Values.containerPort }}}
+            {{- range .Values.service.extraPorts }}
+            - {containerPort: {{ .targetPort }}}
+            {{- end }}
           {{- end }}
           env:
             {{- include "app.env" . | nindent 12 }}
           {{- with .Values.healthPath }}
           readinessProbe:
-            httpGet: {path: {{ . }}, port: {{ $.Values.containerPort }}}
+            httpGet: {path: {{ . }}, port: {{ $.Values.healthPort | default $.Values.containerPort }}}
           livenessProbe:
-            httpGet: {path: {{ . }}, port: {{ $.Values.containerPort }}}
+            httpGet: {path: {{ . }}, port: {{ $.Values.healthPort | default $.Values.containerPort }}}
             initialDelaySeconds: 10
           {{- end }}
           resources: {{ toJson .Values.resources }}

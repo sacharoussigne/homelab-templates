@@ -14,10 +14,14 @@ env: []                   # variables simples [{name, value}]
 envFromSecrets: []        # [{name: VAR, secret: nom, key: clé}]
 
 healthPath: /api/health  # vide : pas de sondes HTTP (application sans page web)
+healthPort: null          # 0.5.0 : port des sondes ; vide : containerPort
 
 # Service (port 80 → containerPort). false : ni Service ni port déclaré (ex. bot) ; l'Ingress demande le Service.
 service:
   enabled: true
+  # 0.5.0 : ports supplémentaires, internes au cluster (l'Ingress vise toujours le port 80).
+  # Ex. : [{name: internal, port: 3008, targetPort: 3008}]
+  extraPorts: []
 
 resources:
   requests: {cpu: 50m, memory: 128Mi}
