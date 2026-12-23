@@ -32,3 +32,13 @@ databaseCA:
 migrations:
   enabled: false
   command: []             # ex. ["pnpm", "db:migrate"]
+
+# Dossiers inscriptibles (vides au démarrage, perdus au redémarrage), en plus de /tmp.
+# Le système de fichiers de l'image est en lecture seule. Ex. : ["/app/.next/cache"] (cache de Next.js).
+writableDirs: []
+
+# Fichiers secrets : clé d'un Secret du namespace, montée en fichier à <path> (lecture seule).
+# writable: true : copiée au démarrage dans un dossier inscriptible (dossier de <path>, vide par ailleurs),
+# pour une application qui réécrit le fichier (ex. cookies de yt-dlp). Un seul fichier « writable » par dossier.
+# Ex. : [{secret: gramiphy-demo-files, key: youtube-cookies.txt, path: /run/secrets/youtube-cookies.txt, writable: true}]
+secretFiles: []
