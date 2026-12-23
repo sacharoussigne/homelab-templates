@@ -1,5 +1,6 @@
 # Workflow réutilisable : tests, image finale, analyse Trivy, publication GHCR par digest.
 # Appel : uses: sacharoussigne/homelab-templates/.github/workflows/ci-node.yml@<SHA>
+# Monorepo : un appel par image (matrice), avec dockerfile, build-args et image-suffix.
 # Règles (homelab-infrastructure, phase 04) :
 # - actions tierces épinglées par SHA complet ;
 # - pas de trivy-action (compromise en mars 2026) : binaire de version figée, somme vérifiée ici ;
@@ -20,6 +21,18 @@ on:
         description: "Étape du Dockerfile de l'image finale"
         type: string
         default: runtime
+      dockerfile:
+        description: "Chemin du Dockerfile (monorepo : un Dockerfile par famille d'images)"
+        type: string
+        default: Dockerfile
+      build-args:
+        description: "Arguments de construction (une ligne NOM=valeur par argument ; valeurs publiques seulement, jamais de secret)"
+        type: string
+        default: ""
+      image-suffix:
+        description: "Suffixe du nom d'image (monorepo : ghcr.io/<dépôt>-<suffixe>) ; vide : ghcr.io/<dépôt>"
+        type: string
+        default: ""
     outputs:
       image:
         description: "Image publiée (ghcr.io/…@sha256:…), vide si non publiée"
@@ -41,6 +54,7 @@ jobs:
     outputs:
       image: ${{ steps.result.outputs.image }}
     env:
+      IMAGE: ghcr.io/${{ github.repository }}${{ inputs.image-suffix != '' && format('-{0}', inputs.image-suffix) || '' }}
       PUBLISH: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       PREVIEW: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
@@ -54,19 +68,23 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
           target: ${{ inputs.test-target }}
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ inputs.image-suffix || 'image' }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.image-suffix || 'image' }}
 
       - name: Image finale (chargée localement pour l'analyse)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
           target: ${{ inputs.runtime-target }}
           load: true
           tags: local/app:scan
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ inputs.image-suffix || 'image' }}
 
       - name: Trivy (binaire vérifié)
         run: |
@@ -89,7 +107,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ env.IMAGE }}
           tags: type=sha,format=long
 
       - name: Publication sur GHCR
@@ -98,11 +116,13 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
           target: ${{ inputs.runtime-target }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ inputs.image-suffix || 'image' }}
 
       - name: Tag de preview
         id: prtag
@@ -113,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           # pr-<N>-<7 premiers caractères du commit de tête> : format attendu par l'API Homelab.
-          IMG="ghcr.io/${GITHUB_REPOSITORY,,}:pr-${PR_NUMBER}-${HEAD_SHA:0:7}"
+          IMG="${IMAGE,,}:pr-${PR_NUMBER}-${HEAD_SHA:0:7}"
           echo "image=${IMG}" >> "$GITHUB_OUTPUT"
 
       - name: Publication de l'image de preview (PR)
@@ -121,16 +141,18 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ inputs.dockerfile }}
+          build-args: ${{ inputs.build-args }}
           target: ${{ inputs.runtime-target }}
           push: true
           tags: ${{ steps.prtag.outputs.image }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ inputs.image-suffix || 'image' }}
 
       - name: Résultat
         id: result
         run: |
           if [ "${PUBLISH}" = "true" ]; then
-            IMG="ghcr.io/${GITHUB_REPOSITORY}@${{ steps.push.outputs.digest }}"
+            IMG="${IMAGE}@${{ steps.push.outputs.digest }}"
             echo "image=${IMG}" >> "$GITHUB_OUTPUT"
             echo "Image publiée : \`${IMG}\`" >> "$GITHUB_STEP_SUMMARY"
           elif [ "${PREVIEW}" = "true" ]; then
