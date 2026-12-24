@@ -31,6 +31,9 @@ ingress:
   enabled: true
   host: ""                # ex. pilot-staging.dev.sroussigne.fr
   tlsSecret: ""           # vide : HTTP seulement
+  # 0.6.0 : adresses d'origine autorisées (ex. ["10.100.0.0/24"] : VPN seulement) ; vide : tout le monde.
+  # Demande que Traefik voie l'adresse réelle (Service externalTrafficPolicy: Local).
+  allowedSourceRanges: []
 
 # Certificat de l'autorité de la base PROD (connexion TLS « verify-full ») : nom d'un ConfigMap du namespace,
 # monté en lecture seule dans <mountPath>/ca.crt. Vide : rien n'est monté (DEV, staging).

@@ -3,6 +3,10 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ include "app.name" . }}
+  {{- if .Values.ingress.allowedSourceRanges }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-{{ include "app.name" . }}-allowlist@kubernetescrd
+  {{- end }}
 spec:
   {{- with .Values.ingress.tlsSecret }}
   tls: [{hosts: [{{ $.Values.ingress.host | quote }}], secretName: {{ . }}}]
@@ -14,4 +18,16 @@ spec:
           - path: /
             pathType: Prefix
             backend: {service: {name: {{ include "app.name" . }}, port: {number: 80}}}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.allowedSourceRanges }}
+---
+# Accès restreint (0.6.0) : adresses d'origine autorisées, vues par Traefik (externalTrafficPolicy: Local) ;
+# toute autre adresse reçoit 403.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ include "app.name" . }}-allowlist
+spec:
+  ipAllowList:
+    sourceRange: {{ toJson .Values.ingress.allowedSourceRanges }}
 {{- end }}
